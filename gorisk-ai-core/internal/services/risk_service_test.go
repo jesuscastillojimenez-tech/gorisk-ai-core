@@ -4,43 +4,23 @@ import (
 	"testing"
 )
 
-// TestEvaluateRisk_BusinessRules verifies the deterministic logic of risk evaluation
-func TestEvaluateRisk_BusinessRules(t *testing.T) {
-	// Table-driven tests: Estándar oficial de Go para probar múltiples escenarios
+// TestEvaluateRisk_WithoutAI checks what happens when the model cannot be used: the hard limit
+// still rejects, and everything else waits for a person instead of being approved or rejected.
+func TestEvaluateRisk_WithoutAI(t *testing.T) {
+	t.Setenv("GEMINI_API_KEY", "")
 	tests := []struct {
 		name            string
 		income          float64
 		requestedAmount float64
 		expectedStatus  string
 	}{
-		{
-			name:            "High Risk - Amount exceeds 10x income",
-			income:          3000.0,
-			requestedAmount: 35000.0, // 35k > 30k (10x)
-			expectedStatus:  "REJECTED",
-		},
-		{
-			name:            "Low Risk - Healthy financial ratio",
-			income:          10000.0,
-			requestedAmount: 20000.0, // 20k <= 100k (10x)
-			expectedStatus:  "APPROVED",
-		},
+		{"amount above 10x income", 3000, 35000, "REJECTED"},
+		{"healthy ratio waits for review", 10000, 20000, "PENDING"},
 	}
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Nota: Si GEMINI_API_KEY no está presente o falla, el sistema aplica
-			// el mecanismo de resiliencia (Graceful Degradation) para este test.
-			result := EvaluateRisk(tt.income, tt.requestedAmount)
-
-			// Para el escenario de alto riesgo (>10x), la regla debe cumplirse estrictamente
-			if tt.requestedAmount > (tt.income * 10) {
-				if result.Status != "REJECTED" {
-					t.Errorf("expected status REJECTED for high risk amount, got %s", result.Status)
-				}
-				if result.Score >= 30.0 {
-					t.Errorf("expected score under 30.0 for high risk amount, got %.2f", result.Score)
-				}
+			if got := EvaluateRisk(tt.income, tt.requestedAmount); got.Status != tt.expectedStatus {
+				t.Errorf("status = %s, want %s", got.Status, tt.expectedStatus)
 			}
 		})
 	}

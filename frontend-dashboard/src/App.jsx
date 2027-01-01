@@ -65,7 +65,7 @@ export default function App() {
               GoRisk AI Core
             </h1>
           </div>
-          <p className="text-slate-400 text-sm mt-1">Enterprise Risk Evaluation & Event-Driven Pipeline Dashboard</p>
+          <p className="text-slate-400 text-sm mt-1">Credit applications, checked by a fixed rule and an AI model</p>
         </div>
 
         <div className="flex items-center gap-4 text-xs font-mono">
@@ -98,7 +98,7 @@ export default function App() {
               <input
                 type="text"
                 required
-                placeholder="e.g. Jesus Castillo"
+                placeholder="e.g. Ana Example"
                 value={formData.applicant_name}
                 onChange={(e) => setFormData({ ...formData, applicant_name: e.target.value })}
                 className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-emerald-500 transition-colors"

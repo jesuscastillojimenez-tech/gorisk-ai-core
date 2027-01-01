@@ -10,28 +10,37 @@ import (
 	"time"
 
 	"github.com/google/generative-ai-go/genai"
+	"github.com/jesuscastillojimenez-tech/gorisk-ai-core/internal/risk"
 	"google.golang.org/api/option"
 )
 
 // AIResponse defines the strict JSON structure we expect from Gemini
 type AIResponse struct {
 	Score  float64 `json:"score"`
-	Status string  `json:"status"` // APPROVED or REJECTED
+	Status string  `json:"status"` // APPROVED, REJECTED or PENDING (needs a person)
 }
 
-// EvaluateRisk calls the Gemini API to analyze the credit application with exponential retry logic
+// needsReview is returned whenever the AI gives no usable answer: a person decides, not an error.
+var needsReview = AIResponse{Score: 50, Status: "PENDING"}
+
+// EvaluateRisk applies the fixed credit rules first and only then asks Gemini, with exponential retry logic.
 func EvaluateRisk(income float64, requestedAmount float64) AIResponse {
+	// The hard limit lives in code, so no model answer can skip it.
+	if risk.ExceedsLimit(income, requestedAmount) {
+		return AIResponse{Score: 0, Status: "REJECTED"}
+	}
+
 	apiKey := os.Getenv("GEMINI_API_KEY")
 	if apiKey == "" {
-		log.Println("WARNING: GEMINI_API_KEY is not set. Simulating AI response...")
-		return AIResponse{Score: 50.0, Status: "PENDING"}
+		log.Println("WARNING: GEMINI_API_KEY is not set. Leaving the application pending for review.")
+		return needsReview
 	}
 
 	ctx := context.Background()
 	client, err := genai.NewClient(ctx, option.WithAPIKey(apiKey))
 	if err != nil {
 		log.Printf("ERROR: Failed to connect to Gemini API: %v", err)
-		return AIResponse{Score: 0, Status: "REJECTED"}
+		return needsReview
 	}
 	defer client.Close()
 
@@ -68,10 +77,10 @@ Strict business rule: If the requested amount exceeds 10 times the monthly incom
 		}
 	}
 
-	// If all retries fail, return a fallback response
+	// If all retries fail, leave it for a person
 	if err != nil {
 		log.Printf("ERROR: AI evaluation failed after %d retries: %v", maxRetries, err)
-		return AIResponse{Score: 0, Status: "REJECTED"}
+		return needsReview
 	}
 
 	var result AIResponse
@@ -87,9 +96,9 @@ Strict business rule: If the requested amount exceeds 10 times the monthly incom
 		}
 	}
 
-	// Fallback to ensure status validity
+	// Anything that is not a clear decision goes to a person
 	if result.Status != "APPROVED" && result.Status != "REJECTED" {
-		result.Status = "REJECTED"
+		return needsReview
 	}
 
 	log.Printf("SUCCESS: AI Evaluation completed. Score: %.2f, Status: %s", result.Score, result.Status)

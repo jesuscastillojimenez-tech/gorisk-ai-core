@@ -1,137 +1,60 @@
-# GoRisk AI Core 🛡️⚡
+# GoRisk: a credit risk API in Go
 
-An enterprise-grade, resilient, event-driven credit risk evaluation engine built with **Golang**, **React**, **PostgreSQL**, **MongoDB**, **Redis**, **Apache Kafka**, and **Google Gemini AI**.
+A practice project to learn Go and event-driven backends.
 
-Designed with **Clean (Hexagonal) Architecture** and containerized for high-availability cloud deployments (AWS EKS simulation).
+![Dashboard with made-up applications](docs/img/dashboard.png)
+<sub>Illustration drawn from the screen's code, with made-up names and amounts.</sub>
 
----
+**The problem:** an AI model should not approve a loan that breaks the basic rules, or reject a person because it failed.
 
-## 🏗️ Architecture Overview
+**The solution:** a fixed rule always comes first, the AI gives a second opinion, and if the AI fails the application waits
+for a person. Every step is recorded.
 
-The system operates as a distributed microservice handling asynchronous events and fault-tolerant AI evaluations:
+**The result:** a complete backend example that I use to learn. It is not in production.
 
-```text
-[ React Dashboard (Port 5173) ]
-             │
-             ▼ (HTTP / REST)
-  [ Gin HTTP Server (Go - Port 8080) ]
-             │
-   ┌─────────┼───────────────────────────┬────────────────────────┐
-   ▼         ▼                           ▼                        ▼
-[ GORM ]  [ Redis Cache ]      [ MongoDB Atlas ]      [ Apache Kafka Broker ]
- (Postgres) (Cache-Aside)     (Immutable Audit Logs)  (Topic: risk_evaluations)
-   │
-   ▼
-[ Gemini 3.5/3.6 AI Engine ] (Exponential Backoff + Graceful Degradation)
+**Stack:** Go, Gin, GORM, PostgreSQL, MongoDB, Redis, Kafka, Gemini API, React, Docker Compose, Kubernetes manifests.
 
+```mermaid
+flowchart LR
+  U[React dashboard] --> A[Go API]
+  A --> R[Fixed rule: at most 10 monthly incomes]
+  R --> G[Gemini]
+  A --> P[(PostgreSQL: applications)]
+  A --> M[(MongoDB: audit log)]
+  A --> C[(Redis: 5 minute cache)]
+  A --> K[Kafka: evaluation events]
 ```
 
-### Key Engineering Features
+## What to look at
 
-* **Dual Persistence:** Structured transactional records in **PostgreSQL** paired with unstructured, immutable audit trails in **MongoDB**.
-* **Cache-Aside Strategy:** Primary application queries hit **Redis** memory with a 5-minute TTL before hitting the relational database.
-* **Event-Driven Architecture (EDA):** Asynchronous message broadcasting to **Apache Kafka (KRaft mode)** on every credit evaluation.
-* **Resilient AI Pipeline:** Credit analysis powered by **Google Gemini API** with automatic **Exponential Backoff retries (HTTP 429)** and **Graceful Degradation** fallbacks.
-* **CORS & Security:** Configured cross-origin resource sharing middleware for Vite/React frontend integration.
+| Topic | Where |
+| --- | --- |
+| The hard limit lives in code, so no model answer can skip it | `gorisk-ai-core/internal/risk/rules.go` |
+| If the AI fails, the application waits for a person instead of being rejected | `gorisk-ai-core/internal/services/ai_service.go` |
+| Retries with growing waits when the API is busy | `gorisk-ai-core/internal/services/ai_service.go` |
+| Cache-aside reads with Redis | `gorisk-ai-core/internal/handlers/application_handler.go` |
 
----
+## Run it
 
-## 🛠️ Tech Stack
+You need Docker. `GEMINI_API_KEY` is optional: without it, applications inside the limit stay as `PENDING`.
 
-* **Backend:** Go 1.26+, Gin Framework, GORM, Go-Redis, Segmentio Kafka-Go, GenAI SDK.
-* **Frontend:** React 18, Vite, Tailwind CSS v4 (Dark Mode Financial Dashboard).
-* **Databases & Event Broker:** PostgreSQL 15, MongoDB 6, Redis Alpine, Apache Kafka 7.7 (KRaft).
-* **DevOps & Cloud:** Docker, Multi-Stage Dockerfiles, Docker Compose, Kubernetes Manifests (`/k8s` for AWS EKS).
-
----
-
-## 🚀 Quick Start (Single Command Deployment)
-
-### Prerequisites
-
-* [Docker Desktop](https://www.docker.com/products/docker-desktop/) installed and running.
-* A valid `GEMINI_API_KEY` from Google AI Studio.
-
-### Step-by-Step Instructions
-
-1. **Clone the repository:**
 ```bash
-git clone [https://github.com/your-username/gorisk-ai-core.git](https://github.com/your-username/gorisk-ai-core.git)
-cd gorisk-ai-core
-
-```
-
-
-2. **Set your Gemini API Key in your terminal:**
-* **PowerShell (Windows):**
-```powershell
-$env:GEMINI_API_KEY="your_actual_api_key_here"
-
-```
-
-
-* **Bash / Linux / macOS:**
-```bash
-export GEMINI_API_KEY="your_actual_api_key_here"
-
-```
-
-
-
-
-3. **Spin up the entire infrastructure:**
-```bash
-docker-compose up -d --build
-
-```
-
-
-4. **Initialize Kafka Topic (First time run only):**
-```bash
+docker compose up -d --build
 docker exec gorisk-kafka kafka-topics --create --topic risk_evaluations_events --bootstrap-server localhost:9092 --partitions 1 --replication-factor 1
-
 ```
 
+- Dashboard: http://localhost:5173
+- API health: http://localhost:8080/health
 
-5. **Access the Applications:**
-* **React Financial Dashboard:** [http://localhost:5173](http://localhost:5173)
-* **Go Backend Health Check:** [http://localhost:8080/health](http://localhost:8080/health)
-
-
-
----
-
-## 🧪 Running Unit Tests
-
-To run the deterministic business rule and structure tests locally:
+## Tests
 
 ```bash
-cd gorisk-ai-core
-go test -v ./internal/services/...
-
+cd gorisk-ai-core && go test ./...
 ```
 
----
+## Limits
 
-## 📂 Project Structure
+- It is not production software and has never evaluated a real person. Names and amounts are made up.
+- The API has no login, and the Kubernetes files are examples that I have not deployed.
 
-```text
-.
-├── docker-compose.yml           # Master Infrastructure Orchestrator
-├── k8s/                         # AWS EKS Kubernetes Manifests
-├── gorisk-ai-core/              # Golang Microservice (Hexagonal Architecture)
-│   ├── Dockerfile               # Multi-stage Go build
-│   ├── cmd/main.go              # Server Entrypoint
-│   ├── internal/                # Private domain logic
-│   └── pkg/database/            # Database drivers
-└── frontend-dashboard/          # React.js SPA
-    ├── Dockerfile               # Nginx Static Server build
-    └── src/                     # Dashboard Components
-
-```
-
----
-
-## 👨‍💻 Author
-
-**Jesus Castillo** - *Backend & Cloud Systems Engineer*
+Built by [Jesús Castillo](https://github.com/jesuscastillojimenez-tech).
